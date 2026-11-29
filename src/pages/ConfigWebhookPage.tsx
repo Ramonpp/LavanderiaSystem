@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { fetchAppConfig, updateAppConfig } from '../data/appConfig'
 import { StatusBanner } from '../components/StatusBanner'
 import { supabase } from '../lib/supabase'
+import { AcessosConta } from '../components/AcessosConta'
 
 export function ConfigWebhookPage() {
   const [webhookUrl, setWebhookUrl] = useState('')
@@ -70,12 +71,14 @@ export function ConfigWebhookPage() {
       <header>
         <h1 style={{ fontSize: 22, letterSpacing: -0.2 }}>Configurações</h1>
         <div className="hint">
-          Cadastre um webhook para cobrança ou gerencie seu login biométrico por este dispositivo.
+          Consulte seus acessos, configure cobranças e gerencie a biometria.
         </div>
       </header>
 
       {erro ? <StatusBanner kind="error" message={erro} /> : null}
       {msg ? <StatusBanner kind="success" message={msg} /> : null}
+
+      <AcessosConta />
 
       <section className="panel">
         <div className="panelHeader">

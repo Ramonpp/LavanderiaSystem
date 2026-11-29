@@ -15,6 +15,7 @@ import { compressImage } from '../utils/image'
 import { formatBRL } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { PRECO_MINIMO_PEDIDO } from '../domain/finance'
+import { AvisoPecasRetidas } from '../components/AvisoPecasRetidas'
 
 type ItemLinha = {
   key: string
@@ -773,6 +774,8 @@ export function CriarPedidoPage() {
               <input id="prev" type="date" value={dataPrev} onChange={(e) => setDataPrev(e.target.value)} />
             </div>
           </div>
+
+          <AvisoPecasRetidas clienteId={clienteId} />
 
           <div className="row">
             <div className="field">

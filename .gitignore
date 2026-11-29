@@ -1,4 +1,6 @@
 # Logs
+backups/
+backup-lavanderia-*.sql
 logs
 *.log
 npm-debug.log*

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { compressImage } from '../utils/image'
 import { StatusBanner } from '../components/StatusBanner'
 import type { PedidoCliente } from '../types/models'
+import { fetchPecasRetidas, pecaPendente, type PecaRetida } from '../data/pecasRetidas'
 
 function dataLocalHoje() {
   const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
@@ -22,7 +23,8 @@ function localCliente(pedido: PedidoCliente) {
   ].filter(Boolean).join(' · ')
 }
 
-function mensagemLote(pedidos: PedidoCliente[]) {
+function mensagemLote(pedidos: PedidoCliente[], retidas: PecaRetida[]) {
+  const pedidosDoLote = new Set(pedidos.map(p => p.id))
   const grupos = new Map<string, PedidoCliente[]>()
   pedidos.forEach((pedido) => {
     const condominio = pedido.cliente?.condominio?.trim() || 'Sem condomínio cadastrado'
@@ -36,11 +38,21 @@ function mensagemLote(pedidos: PedidoCliente[]) {
     ].filter(Boolean).join(' ')).join('\n')
     return `🏢 *${condominio}*\n${clientes}`
   }).join('\n\n')
-  return `🚚 *Entrega ${dataBR(dataLocalHoje())}*\n\n${lista}\n\nEntregue - ${pedidos.length}\nRecolhido - X`
+  const detalhes = pedidos.flatMap(pedido => {
+    const retencoes = retidas.filter(r => r.pedido_origem_id === pedido.id && pecaPendente(r) && (!r.pedido_remessa_id || !pedidosDoLote.has(r.pedido_remessa_id)))
+    const devolucoes = retidas.filter(r => r.pedido_remessa_id === pedido.id && r.estado === 'em_remessa')
+    const nome = pedido.cliente?.nome ?? 'Cliente'
+    return [
+      retencoes.length ? `${nome} · ficam separadas na lavanderia: ${retencoes.map(r => `${r.tipo_nome} nº ${r.numero}`).join(', ')}` : '',
+      devolucoes.length ? `${nome} · devolução de peças anteriores: ${devolucoes.map(r => `${r.tipo_nome} nº ${r.numero}`).join(', ')}` : '',
+    ].filter(Boolean)
+  }).join('\n')
+  return `🚚 *Entrega ${dataBR(dataLocalHoje())}*\n\n${lista}${detalhes ? '\n\n' + detalhes : ''}\n\nEntregue - ${pedidos.length}\nRecolhido - X`
 }
 
 export function ExpedicaoPage() {
   const [pedidos, setPedidos] = useState<PedidoCliente[]>([])
+  const [retidas, setRetidas] = useState<PecaRetida[]>([])
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [dataSelecionada, setDataSelecionada] = useState(dataLocalHoje)
   const [foto, setFoto] = useState<File | null>(null)
@@ -57,13 +69,15 @@ export function ExpedicaoPage() {
   async function carregar() {
     setLoading(true)
     setErro(null)
-    const { data, error } = await fetchPedidosExpedicao()
-    if (error) setErro(error)
-    else {
+    try {
+      const [{ data, error }, pecas] = await Promise.all([fetchPedidosExpedicao(), fetchPecasRetidas()])
+      if (error) throw new Error(error)
       setPedidos(data)
+      setRetidas(pecas)
       selecionarPedidosDaData(dataSelecionada, data)
-    }
-    setLoading(false)
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : String(error))
+    } finally { setLoading(false) }
   }
 
   useEffect(() => {
@@ -120,7 +134,7 @@ export function ExpedicaoPage() {
     setMsg(null)
     try {
       const arquivo = await salvarFotoGeral()
-      const texto = mensagemLote(pedidosSelecionados)
+      const texto = mensagemLote(pedidosSelecionados, retidas)
       const dados = { title: 'Expedição Ciclo Novo', text: texto, files: [arquivo] }
       if (navigator.share && (!navigator.canShare || navigator.canShare(dados))) {
         await navigator.share(dados)
@@ -183,7 +197,7 @@ export function ExpedicaoPage() {
             <div className="field">
               <label>Prévia da mensagem geral</label>
               <div style={{ whiteSpace: 'pre-wrap', border: '1px solid var(--border)', borderRadius: 10, padding: 12, background: 'var(--bg)', lineHeight: 1.5 }}>
-                {mensagemLote(pedidosSelecionados)}
+                {mensagemLote(pedidosSelecionados, retidas)}
               </div>
             </div>
           ) : null}
@@ -208,6 +222,12 @@ export function ExpedicaoPage() {
                   <strong style={{ display: 'block', color: 'var(--text-h)' }}>{pedido.cliente?.nome ?? 'Cliente não encontrado'}</strong>
                   <span>{localCliente(pedido) || 'Bloco e apartamento não cadastrados'}</span>
                   <span className="hint" style={{ display: 'block' }}>Pedido: {dataBR(pedido.data_pedido)} · {Number(pedido.peso_kg).toLocaleString('pt-BR')} kg</span>
+                  {retidas.filter(r => r.pedido_origem_id === pedido.id && pecaPendente(r)).map(r => <span className="hint" style={{ display: 'block', color: 'var(--warning)' }} key={r.id}>
+                    Separada deste pedido: {r.tipo_nome} nº {r.numero}
+                  </span>)}
+                  {retidas.filter(r => r.pedido_remessa_id === pedido.id && r.estado === 'em_remessa').map(r => <span className="hint" style={{ display: 'block', color: 'var(--ok)' }} key={r.id}>
+                    Devolver junto: {r.tipo_nome} nº {r.numero} · origem {dataBR(r.data_origem)}
+                  </span>)}
                 </span>
                 {pedido.data_pedido === dataSelecionada ? <span className="badge badgeGreen">Data escolhida</span> : null}
               </label>

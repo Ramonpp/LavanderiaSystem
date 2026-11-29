@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { AppShell } from './app/AppShell'
 import { LoginPage } from './pages/LoginPage'
+import { registrarAcesso } from './data/acessos'
 const ClientesPage = lazy(() => import('./pages/ClientesPage').then((m) => ({ default: m.ClientesPage })))
 const ConfigWebhookPage = lazy(() => import('./pages/ConfigWebhookPage').then((m) => ({ default: m.ConfigWebhookPage })))
 const CustosMaquinasPage = lazy(() => import('./pages/CustosMaquinasPage').then((m) => ({ default: m.CustosMaquinasPage })))
@@ -28,6 +29,27 @@ const ProjecaoDemandaPage = lazy(() => import('./pages/ProjecaoDemandaPage').the
 export default function App() {
   const [session, setSession] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!session?.user?.id) return
+    let ativo = true
+    const registrar = () => {
+      void registrarAcesso().then(({ error }) => {
+        if (ativo && error?.message === 'Sessão inválida') {
+          void supabase.auth.signOut({ scope: 'local' })
+        }
+      }, () => {})
+    }
+    registrar()
+    const intervalo = window.setInterval(registrar, 30 * 1000)
+    const aoVoltar = () => { if (document.visibilityState === 'visible') registrar() }
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => {
+      ativo = false
+      window.clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', aoVoltar)
+    }
+  }, [session?.user?.id])
 
   useEffect(() => {
     // Busca sessão inicial

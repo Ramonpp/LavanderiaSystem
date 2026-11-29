@@ -6,7 +6,7 @@ import type { Cliente, PedidoCliente, ItemPedido, TipoPeca } from '../types/mode
 import { pedidoComPrecoMinimo, receitaPedido, receitaOriginalPedido } from '../domain/finance'
 import { formatBRL, normalizeSearch } from '../lib/format'
 import { StatusBanner } from '../components/StatusBanner'
-import { jsPDF } from 'jspdf'
+import { criarPdfRelatorio } from '../utils/reportPdf'
 import { formatarItemCobranca, linhasAdicionaisCobranca } from '../domain/piecePricing'
 import { exportReportWindow } from '../utils/exportReport'
 
@@ -1345,7 +1345,7 @@ export function PedidosMensaisPage() {
       const primeiroNome = c.nome.trim().split(' ')[0]
 
       // ── Configurações da página ──────────────────────────
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+      const pdf = await criarPdfRelatorio()
       const PW = 210        // largura A4
       const ML = 14         // margem esquerda
       const MR = 14         // margem direita
@@ -1370,25 +1370,25 @@ export function PedidosMensaisPage() {
         pdf.addImage(logoBase64, 'PNG', ML, y, 14, 14)
       } catch { /* ignora se logo falhar */ }
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(16)
       pdf.setTextColor(...BLUE)
       pdf.text('Ciclo Novo', ML + 17, y + 6)
 
-      pdf.setFont('helvetica', 'normal')
+      pdf.setFont('NotoSans', 'normal')
       pdf.setFontSize(7)
       pdf.setTextColor(...GRAY)
       pdf.text('LAVANDERIA', ML + 17, y + 11)
 
       // Título direita
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(11)
       pdf.setTextColor(...DARK)
       const titleText = 'Fechamento de Mensalista'
       const titleW = pdf.getTextWidth(titleText)
       pdf.text(titleText, PW - MR - titleW, y + 6)
 
-      pdf.setFont('helvetica', 'normal')
+      pdf.setFont('NotoSans', 'normal')
       pdf.setFontSize(8)
       pdf.setTextColor(...GRAY)
       const dateText = `Emitido em: ${dataEmissao}`
@@ -1408,18 +1408,18 @@ export function PedidosMensaisPage() {
       pdf.setLineWidth(0.3)
       pdf.roundedRect(ML, y, CW, 20, 2, 2, 'FD')
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(7)
       pdf.setTextColor(...GRAY)
       pdf.text('CLIENTE', ML + 4, y + 5)
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(10)
       pdf.setTextColor(...DARK)
-      pdf.text(c.nome, ML + 4, y + 11)
+      pdf.text(c.nome.normalize('NFC'), ML + 4, y + 11)
 
       if (localStr !== '—') {
-        pdf.setFont('helvetica', 'normal')
+        pdf.setFont('NotoSans', 'normal')
         pdf.setFontSize(8)
         pdf.setTextColor(...GRAY)
         pdf.text(localStr, ML + 4, y + 16)
@@ -1427,17 +1427,17 @@ export function PedidosMensaisPage() {
 
       // Lado direito do card
       const halfX = ML + CW / 2 + 4
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(7)
       pdf.setTextColor(...GRAY)
       pdf.text('CONTATO', halfX, y + 5)
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(10)
       pdf.setTextColor(...DARK)
       pdf.text(c.telefone || 'Sem telefone', halfX, y + 11)
 
-      pdf.setFont('helvetica', 'normal')
+      pdf.setFont('NotoSans', 'normal')
       pdf.setFontSize(8)
       pdf.setTextColor(...GRAY)
       pdf.text(`Plano Mensal · Pgto: ${FORMA_PAGTO_LABELS[c.forma_pagamento] || c.forma_pagamento}`, halfX, y + 16)
@@ -1451,7 +1451,7 @@ export function PedidosMensaisPage() {
       // Cabeçalho da tabela
       pdf.setFillColor(...BLUE)
       pdf.rect(ML, y, CW, 7, 'F')
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(7)
       pdf.setTextColor(255, 255, 255)
       const headers = ['DATA', 'PEÇAS LAVADAS', 'PESO', 'VALOR']
@@ -1480,7 +1480,7 @@ export function PedidosMensaisPage() {
 
         // Calcular altura necessária (pode ser multi-linha)
         const maxPecasWidth = colW[1] - 4
-        pdf.setFont('helvetica', 'normal')
+        pdf.setFont('NotoSans', 'normal')
         pdf.setFontSize(8)
         const linhasPecas = pdf.splitTextToSize(pecasDetalhadas, maxPecasWidth)
         const rowH = Math.max(7, linhasPecas.length * 4 + 3)
@@ -1503,7 +1503,7 @@ export function PedidosMensaisPage() {
         pdf.line(ML, y + rowH, PW - MR, y + rowH)
 
         // Textos da linha
-        pdf.setFont('helvetica', 'normal')
+        pdf.setFont('NotoSans', 'normal')
         pdf.setFontSize(8)
         pdf.setTextColor(...DARK)
 
@@ -1515,7 +1515,7 @@ export function PedidosMensaisPage() {
         pdf.text(pesoText, colX[2] + colW[2] - pesoW - 2, y + 4.8)
 
         const valorText = formatBRL(valor)
-        pdf.setFont('helvetica', 'bold')
+        pdf.setFont('NotoSans', 'bold')
         const valorW = pdf.getTextWidth(valorText)
         pdf.text(valorText, colX[3] + colW[3] - valorW - 2, y + 4.8)
 
@@ -1525,7 +1525,7 @@ export function PedidosMensaisPage() {
       y += 6
 
       if (pedidosCliente.some((p) => pedidoComPrecoMinimo(p))) {
-        pdf.setFont('helvetica', 'bold')
+        pdf.setFont('NotoSans', 'bold')
         pdf.setFontSize(7)
         pdf.setTextColor(59, 111, 232)
         pdf.text('Preço mínimo de R$ 40,00 aplicado aos pedidos abaixo desse valor.', ML, y)
@@ -1551,12 +1551,12 @@ export function PedidosMensaisPage() {
       ]
 
       totItems.forEach((t) => {
-        pdf.setFont('helvetica', 'normal')
+        pdf.setFont('NotoSans', 'normal')
         pdf.setFontSize(7)
         pdf.setTextColor(...GRAY)
         centeredText(t.label, t.cx, y + 5)
 
-        pdf.setFont('helvetica', 'bold')
+        pdf.setFont('NotoSans', 'bold')
         pdf.setFontSize(10)
         if (t.label === 'TOTAL A PAGAR') {
           pdf.setTextColor(...BLUE)
@@ -1582,17 +1582,17 @@ export function PedidosMensaisPage() {
       pdf.setLineWidth(0.3)
       pdf.roundedRect(ML, y, CW, 22, 2, 2, 'FD')
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(9)
       pdf.setTextColor(43, 108, 176)
       pdf.text('Dados para Pagamento via PIX', ML + 4, y + 7)
 
-      pdf.setFont('helvetica', 'normal')
+      pdf.setFont('NotoSans', 'normal')
       pdf.setFontSize(8.5)
       pdf.setTextColor(...DARK)
       pdf.text('Beneficiário: Ramon Pereira Paixão', ML + 4, y + 13)
 
-      pdf.setFont('helvetica', 'bold')
+      pdf.setFont('NotoSans', 'bold')
       pdf.setFontSize(8.5)
       pdf.setTextColor(...BLUE)
       pdf.text(`Chave PIX (CNPJ): ${chavePix || '59.815.300/0001-71'}`, ML + 4, y + 19)
@@ -1605,7 +1605,7 @@ export function PedidosMensaisPage() {
       pdf.line(ML, y, PW - MR, y)
       y += 5
 
-      pdf.setFont('helvetica', 'normal')
+      pdf.setFont('NotoSans', 'normal')
       pdf.setFontSize(7)
       pdf.setTextColor(...GRAY)
       centeredText('Ciclo Novo Lavanderia · Higiene, Carinho e Sustentabilidade para suas Roupas', PW / 2, y)
