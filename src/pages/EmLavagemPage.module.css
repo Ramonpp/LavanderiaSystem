@@ -25,8 +25,8 @@
 .orderActions > span { line-height: 1.5; }
 .orderActions button { min-height: 46px; white-space: normal; width: 100%; }
 .page .orderBody { padding: 16px; display: grid; gap: 14px; }
-.page .pieceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.page .pieceButton { min-height: 66px; width: 100%; }
+.page .pieceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.page .pieceButton { width: 100%; }
 .ready { margin: 0; padding: 12px; border-radius: 10px; border: 1px solid var(--ok); color: var(--ok); font-size: 13px; line-height: 1.5; }
 .previousPieces { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--warning); border-radius: 10px; font-size: 13px; line-height: 1.5; }
 .previousPieces button { min-height: 44px; white-space: normal; }
@@ -41,5 +41,4 @@
   .page .orderActions { max-width: none; width: 100%; justify-items: start; }
   .page .orderActions button { font-size: 14px; }
   .page .orderBody { padding: 12px; }
-  .page .pieceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

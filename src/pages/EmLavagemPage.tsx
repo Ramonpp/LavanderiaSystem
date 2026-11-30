@@ -632,10 +632,10 @@ export function EmLavagemPage() {
                                   }}
                                   title={peca.conferido ? 'Clique para desmarcar' : 'Clique para marcar como conferido/dobrado'}
                                 >
-                                  <span style={{ wordBreak: 'break-word', whiteSpace: 'normal', width: '100%', fontSize: 16, lineHeight: 1.3 }}>
+                                  <span style={{ wordBreak: 'break-word', whiteSpace: 'normal', width: '100%', fontSize: 12, lineHeight: 1.2 }}>
                                     {peca.id_peca || 'Sem ID'}
                                   </span>
-                                  <span style={{ fontSize: 12, fontWeight: 500, color: peca.conferido ? 'var(--ok)' : 'var(--muted)', marginTop: 4 }}>
+                                  <span style={{ fontSize: 10, fontWeight: 500, color: peca.conferido ? 'var(--ok)' : 'var(--muted)', marginTop: 2 }}>
                                     {peca.conferido ? '✓ Dobrada' : 'Não dobrada'}{pecasSalvando.has(`${item.id}:${idx}`) ? ' · salvando' : ''}
                                   </span>
                                 </button>
