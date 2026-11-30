@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchPedidosEmLavagem, fetchItensPorPedidos } from '../data/pedidos'
 import { useSearchParams } from 'react-router-dom'
 import { fetchPecasRetidas, pecaPendente, type PecaRetida } from '../data/pecasRetidas'
-import { SepararManchada } from '../components/SepararManchada'
 import { ManchadasSeparadas } from '../components/ManchadasSeparadas'
 import { fetchTiposPeca } from '../data/tiposPeca'
 import type { PedidoCliente, ItemPedido, TipoPeca } from '../types/models'
@@ -48,6 +47,7 @@ export function EmLavagemPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
+  const [somenteNaoDobradas, setSomenteNaoDobradas] = useState(true)
   const [ordenacao, setOrdenacao] = useState<Ordenacao>('recentes')
   const [tiposSelecionados, setTiposSelecionados] = useState<Set<string>>(new Set())
   const nomesTiposPorId = useMemo(() => new Map(tipos.map((tipo) => [tipo.id, tipo.nome])), [tipos])
@@ -267,9 +267,20 @@ export function EmLavagemPage() {
     try {
       const { error } = await supabase.rpc('conferir_peca_lavagem', { p_item: itemId, p_indice: pecaIndex, p_conferido: conferido })
       if (error) throw new Error(error.message)
-      await loadData()
+      setItensMap(atuais => ({
+        ...atuais,
+        [pedidoId]: (atuais[pedidoId] || []).map(linha => linha.id !== itemId ? linha : {
+          ...linha,
+          pecas: Array.from({ length: linha.quantidade }, (_, indice) => ({
+            ...(linha.pecas?.[indice] || { id_peca: 'Sem ID', conferido: false }),
+            ...(indice === pecaIndex ? { conferido } : {}),
+          })),
+        }),
+      }))
     } catch (error) {
-      setErro(error instanceof Error ? error.message : String(error))
+      const mensagem = error instanceof Error ? error.message : String(error)
+      await loadData()
+      setErro(mensagem)
     } finally { setOcupado(false) }
   }
 
@@ -285,6 +296,36 @@ export function EmLavagemPage() {
       await loadData()
     } catch (error) {
       setErro(error instanceof Error ? error.message : String(error))
+    } finally { setOcupado(false) }
+  }
+
+  async function handleFinalizarComManchas(pedido: PedidoCliente) {
+    if (ocupado) return
+    const pendentes = (itensMap[pedido.id] || []).flatMap(item =>
+      Array.from({ length: item.quantidade }, (_, indice) => ({
+        item_id: item.id, indice, tipo: nomesTiposPorId.get(item.tipo_peca_id) || 'Peça',
+      })).filter(peca => !item.pecas?.[peca.indice]?.conferido && !separadasPorPosicao.has(`${item.id}:${peca.indice}`)),
+    )
+    if (!pendentes.length) return
+    const resumo = new Map<string, number>()
+    pendentes.forEach(peca => resumo.set(peca.tipo, (resumo.get(peca.tipo) || 0) + 1))
+    if (!window.confirm(`Concluir a remessa de ${formatarNomeCliente(pedido.cliente)} com ${pendentes.length} peça(s) manchada(s)?\n\n${[...resumo].map(([tipo, quantidade]) => `${tipo}: ${quantidade}`).join('\n')}\n\nTodas as peças não dobradas desta remessa serão separadas, incluindo os tipos ocultos pelos filtros. As descrições individuais poderão ser preenchidas depois.`)) return
+    setOcupado(true)
+    setErro(null)
+    setMsg(null)
+    try {
+      const { data, error } = await supabase.rpc('finalizar_lavagem_com_manchas', {
+        p_pedido: pedido.id, p_pendentes: pendentes.map(({ item_id, indice }) => ({ item_id, indice })),
+      })
+      if (error) throw new Error(error.message)
+      setMsg(`Remessa concluída. ${data} peça(s) separada(s) em “Manchadas separadas por tipo”. Você pode descrever cada uma lá.`)
+      await loadData()
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : String(error))
+      // Uma conferência simultânea pode mudar a lista antes da conclusão.
+      const mensagem = error instanceof Error ? error.message : String(error)
+      await loadData()
+      setErro(mensagem)
     } finally { setOcupado(false) }
   }
 
@@ -369,6 +410,11 @@ export function EmLavagemPage() {
             {pedidosFiltrados.length} {pedidosFiltrados.length === 1 ? 'pedido em lavagem' : 'pedidos em lavagem'}
           </div>
           </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 8 }}>
+            <input type="checkbox" checked={somenteNaoDobradas} onChange={e => setSomenteNaoDobradas(e.target.checked)} />
+            Mostrar somente peças não dobradas
+          </label>
 
           {tipos.length > 0 ? (
             <div style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}>
@@ -484,11 +530,11 @@ export function EmLavagemPage() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 13, fontWeight: 600, color: conf.finalizado ? 'var(--ok)' : 'var(--muted)' }}>
                       Dobradas: {conf.conferidas} · Separadas: {conf.retidas} · Total: {conf.total}
                     </span>
-                    <button
+                    {conf.finalizado && <button
                       className="btn"
                       type="button"
                       onClick={() => void handleFinalizarPedido(p.id)}
@@ -506,12 +552,22 @@ export function EmLavagemPage() {
                       }}
                     >
                       Concluir remessa
-                    </button>
+                    </button>}
+                    {!conf.finalizado && conf.total > 0 && <button className="btn" type="button"
+                      disabled={ocupado || loading} onClick={() => void handleFinalizarComManchas(p)}
+                      style={{ minHeight: 44, whiteSpace: 'normal', borderColor: 'var(--warning)', color: 'var(--warning)' }}>
+                      Concluir remessa com manchas
+                    </button>}
                   </div>
                 </div>
 
                 {/* Corpo do Card - Itens e Peças */}
                 <div className="panelBody" style={{ padding: 16, display: 'grid', gap: 14 }}>
+                  {somenteNaoDobradas && listItens.length > 0 && !listItens.some(item =>
+                    Array.from({ length: item.quantidade }, (_, indice) => indice).some(indice =>
+                      !item.pecas?.[indice]?.conferido && !separadasPorPosicao.has(`${item.id}:${indice}`),
+                    ),
+                  ) && <p className="hint">Nenhuma peça não dobrada nos tipos selecionados. A conclusão considera a remessa inteira.</p>}
                   {retidas.some(r => r.cliente_id === p.cliente_id && r.pedido_origem_id !== p.id && pecaPendente(r)) && <div style={{ padding: 12, border: '1px solid var(--warning)', borderRadius: 10 }}>
                     Este cliente tem peças de remessas anteriores na lavanderia.
                     <button className="btn" type="button" onClick={() => setParams({ aba: 'manchadas', cliente: p.cliente_id })} style={{ marginLeft: 8 }}>Consultar e juntar à remessa</button>
@@ -524,6 +580,9 @@ export function EmLavagemPage() {
                   ) : (
                     listItens.map((item) => {
                       const pecasList = item.pecas || []
+                      const indicesVisiveis = Array.from({ length: item.quantidade }, (_, indice) => indice)
+                        .filter(indice => !somenteNaoDobradas || (!pecasList[indice]?.conferido && !separadasPorPosicao.has(`${item.id}:${indice}`)))
+                      if (!indicesVisiveis.length) return null
                       return (
                         <div
                           key={item.id}
@@ -539,13 +598,13 @@ export function EmLavagemPage() {
                               {nomesTiposPorId.get(item.tipo_peca_id) || 'Peça desconhecida'}
                             </span>
                             <span className="hint" style={{ fontSize: 12, fontWeight: 500 }}>
-                              Qtd: {item.quantidade}
+                              {somenteNaoDobradas ? `Não dobradas: ${indicesVisiveis.length}` : `Qtd: ${item.quantidade}`}
                             </span>
                           </div>
 
                           {/* Grid de peças clicáveis */}
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
-                            {Array.from({ length: item.quantidade }).map((_, idx) => {
+                            {indicesVisiveis.map(idx => {
                               const peca = pecasList[idx] || { id_peca: 'Sem ID', conferido: false }
                               const separada = separadasPorPosicao.get(`${item.id}:${idx}`)
                               if (separada) return <div key={idx} style={{ padding: 12, border: '1px solid var(--warning)', borderRadius: 10, fontSize: 12 }}>
@@ -586,7 +645,6 @@ export function EmLavagemPage() {
                                     {peca.conferido ? '✓ Dobrado' : 'Pendente'}
                                   </span>
                                 </button>
-                                <SepararManchada itemId={item.id} indice={idx} numeroInicial={peca.id_peca || ''} onSeparar={loadData} disabled={ocupado || loading} />
                                 </div>
                               )
                             })}

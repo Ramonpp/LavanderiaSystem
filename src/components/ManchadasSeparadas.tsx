@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { atualizarRetida, fetchRemessasCliente, origemPeca, pecaPendente, type PecaRetida } from '../data/pecasRetidas'
+import { atualizarRetida, descreverPecaRetida, fetchRemessasCliente, origemPeca, pecaPendente, type PecaRetida } from '../data/pecasRetidas'
 import { normalizeSearch } from '../lib/format'
 import { StatusBanner } from './StatusBanner'
 import styles from './ManchadasSeparadas.module.css'
@@ -21,6 +21,7 @@ export function ManchadasSeparadas({ pecas, clienteId, onChange }: {
   const [anexando, setAnexando] = useState<string | null>(null)
   const [remessas, setRemessas] = useState<Awaited<ReturnType<typeof fetchRemessasCliente>>>([])
   const [remessaId, setRemessaId] = useState('')
+  const [editando, setEditando] = useState<{ id: string; numero: string; local: string; observacoes: string } | null>(null)
 
   const grupos = useMemo(() => {
     const termo = normalizeSearch(busca)
@@ -65,6 +66,21 @@ export function ManchadasSeparadas({ pecas, clienteId, onChange }: {
     } finally { setOcupado(null) }
   }
 
+  async function salvarDescricao() {
+    if (!editando || ocupado) return
+    setOcupado(editando.id)
+    setErro('')
+    setMsg('')
+    try {
+      await descreverPecaRetida(editando.id, editando.numero, editando.local, editando.observacoes)
+      setEditando(null)
+      await onChange()
+      setMsg('Descrição da peça salva.')
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : String(error))
+    } finally { setOcupado(null) }
+  }
+
   return <section className="grid" style={{ gap: 14, minWidth: 0 }}>
     <header>
       <h2 style={{ fontSize: 20 }}>Manchadas separadas por tipo</h2>
@@ -96,6 +112,7 @@ export function ManchadasSeparadas({ pecas, clienteId, onChange }: {
           {peca.pedido_remessa_id && <p>Remessa de devolução #{peca.pedido_remessa_id.slice(0, 8)}</p>}
           {peca.entregue_em && <p>Entregue em {new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(peca.entregue_em))}</p>}
           <div className={styles.actions}>
+            {pecaPendente(peca) && <button className="btn" disabled={ocupado !== null} onClick={() => setEditando({ id: peca.id, numero: peca.numero, local: peca.local_guardado, observacoes: peca.observacoes || '' })}>Descrição individual</button>}
             {peca.estado === 'manchada' && <button className="btn btnPrimary" disabled={ocupado !== null} onClick={() => void agir(peca, 'pronta')}>Tratada e pronta</button>}
             {peca.estado === 'pronta' && <>
               <button className="btn btnPrimary" disabled={ocupado !== null} onClick={() => void escolherRemessa(peca)}>Anexar a uma remessa</button>
@@ -104,6 +121,19 @@ export function ManchadasSeparadas({ pecas, clienteId, onChange }: {
             {peca.estado === 'em_remessa' && <button className="btn" disabled={ocupado !== null} onClick={() => void agir(peca, 'desanexar')}>Retirar desta remessa</button>}
             {(peca.estado === 'manchada' || peca.estado === 'pronta') && peca.origem?.status === 'em_lavagem' && peca.item_origem_id && <button className="btn" disabled={ocupado !== null} onClick={() => void agir(peca, 'cancelar')}>Voltar ao pedido original</button>}
           </div>
+          {editando?.id === peca.id && <div className={styles.attach}>
+            <label>Numeração
+              <input value={editando.numero} maxLength={100} disabled={ocupado !== null} onChange={e => setEditando({ ...editando, numero: e.target.value })} />
+            </label>
+            <label>Onde ficou guardada
+              <input value={editando.local} disabled={ocupado !== null} onChange={e => setEditando({ ...editando, local: e.target.value })} />
+            </label>
+            <label>Descrição da mancha / observações
+              <textarea value={editando.observacoes} disabled={ocupado !== null} onChange={e => setEditando({ ...editando, observacoes: e.target.value })} />
+            </label>
+            <button className="btn btnPrimary" disabled={ocupado !== null || !editando.numero.trim()} onClick={() => void salvarDescricao()}>Salvar descrição</button>
+            <button className="btn" disabled={ocupado !== null} onClick={() => setEditando(null)}>Cancelar</button>
+          </div>}
           {anexando === peca.id && <div className={styles.attach}>
             {remessas.length ? <>
               <label>Remessa do mesmo cliente

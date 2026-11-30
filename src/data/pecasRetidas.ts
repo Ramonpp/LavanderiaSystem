@@ -44,9 +44,9 @@ export async function fetchPecasRetidas(clienteId?: string) {
   }
 }
 
-export async function separarManchada(itemId: string, indice: number, numero: string, local: string, observacoes: string) {
-  const { error } = await supabase.rpc('separar_manchada', {
-    p_item: itemId, p_indice: indice, p_numero: numero, p_local: local, p_observacoes: observacoes,
+export async function descreverPecaRetida(id: string, numero: string, local: string, observacoes: string) {
+  const { error } = await supabase.rpc('descrever_peca_retida', {
+    p_id: id, p_numero: numero, p_local: local, p_observacoes: observacoes,
   })
   if (error) throw new Error(dbErrorMessage(error))
 }

@@ -92,10 +92,20 @@ export async function fetchPedidosPorPeriodo(params: {
 }
 
 export async function fetchItensPorPedidos(pedidoIds: string[]): Promise<{ data: ItemPedido[]; error: string | null }> {
-  if (pedidoIds.length === 0) return { data: [], error: null }
-  const { data, error } = await supabase.from('item_pedido').select('*').in('pedido_id', pedidoIds)
-
-  return { data: (data ?? []) as ItemPedido[], error: error ? dbErrorMessage(error) : null }
+  const ids = [...new Set(pedidoIds)]
+  const itens: ItemPedido[] = []
+  // Mantém a URL curta mesmo nos históricos e fechamentos com muitos pedidos.
+  for (let inicio = 0; inicio < ids.length; inicio += 100) {
+    const lote = ids.slice(inicio, inicio + 100)
+    for (let pagina = 0; ; pagina += 1000) {
+      const { data, error } = await supabase.from('item_pedido').select('*')
+        .in('pedido_id', lote).order('id').range(pagina, pagina + 999)
+      if (error) return { data: [], error: dbErrorMessage(error) }
+      itens.push(...(data ?? []) as ItemPedido[])
+      if (!data || data.length < 1000) break
+    }
+  }
+  return { data: itens, error: null }
 }
 
 export async function insertPedidoComItens(input: {
