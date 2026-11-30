@@ -47,7 +47,7 @@ export function EmLavagemPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
-  const [somenteNaoDobradas, setSomenteNaoDobradas] = useState(true)
+  const [somenteNaoDobradas, setSomenteNaoDobradas] = useState(false)
   const [ordenacao, setOrdenacao] = useState<Ordenacao>('recentes')
   const [tiposSelecionados, setTiposSelecionados] = useState<Set<string>>(new Set())
   const nomesTiposPorId = useMemo(() => new Map(tipos.map((tipo) => [tipo.id, tipo.nome])), [tipos])
