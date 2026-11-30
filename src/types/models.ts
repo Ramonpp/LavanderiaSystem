@@ -87,6 +87,7 @@ export type ItemPedido = {
   preco_unitario?: number
   pecas?: ItemPedidoPeca[] | null
   criado_em: string
+  versao_conferencia?: number
 }
 
 export type Despesa = {

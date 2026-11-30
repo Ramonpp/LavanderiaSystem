@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchPedidosEmLavagem, fetchItensPorPedidos } from '../data/pedidos'
 import { useSearchParams } from 'react-router-dom'
 import { fetchPecasRetidas, pecaPendente, type PecaRetida } from '../data/pecasRetidas'
@@ -8,6 +8,8 @@ import type { PedidoCliente, ItemPedido, TipoPeca } from '../types/models'
 import { StatusBanner } from '../components/StatusBanner'
 import { normalizeSearch } from '../lib/format'
 import { supabase } from '../lib/supabase'
+import styles from './EmLavagemPage.module.css'
+import { aplicarConferenciaPendente, mesclarConferencia } from '../domain/conferencia'
 
 type Ordenacao = 'recentes' | 'antigos' | 'proximo' | 'entrega' | 'cliente'
 
@@ -50,6 +52,9 @@ export function EmLavagemPage() {
   const [somenteNaoDobradas, setSomenteNaoDobradas] = useState(false)
   const [ordenacao, setOrdenacao] = useState<Ordenacao>('recentes')
   const [tiposSelecionados, setTiposSelecionados] = useState<Set<string>>(new Set())
+  const gravacoesRef = useRef(new Map<string, boolean>())
+  const conferenciasConfirmadasRef = useRef(new Map<string, ItemPedido>())
+  const [pecasSalvando, setPecasSalvando] = useState<Set<string>>(new Set())
   const nomesTiposPorId = useMemo(() => new Map(tipos.map((tipo) => [tipo.id, tipo.nome])), [tipos])
   const separadasPorPosicao = useMemo(() => new Map(retidas.filter(r => r.estado !== 'cancelada' && r.item_origem_id)
     .map(r => [`${r.item_origem_id}:${r.indice_origem}`, r])), [retidas])
@@ -92,7 +97,9 @@ export function EmLavagemPage() {
           activePedidos.forEach((p) => {
             grouped[p.id] = itensRes.data.filter((item) => item.pedido_id === p.id)
           })
-          setItensMap(grouped)
+          setItensMap(Object.fromEntries(Object.entries(grouped).map(([pedidoId, itens]) => [
+            pedidoId, itens.map(item => mesclarConferencia(conferenciasConfirmadasRef.current, item, gravacoesRef.current)),
+          ])))
         }
       } else {
         setItensMap({})
@@ -119,7 +126,7 @@ export function EmLavagemPage() {
             const orderId = newItem.pedido_id
             if (!prev[orderId]) return prev
             const updatedItems = prev[orderId].map((it) =>
-              it.id === newItem.id ? newItem : it
+              it.id === newItem.id ? mesclarConferencia(conferenciasConfirmadasRef.current, newItem, gravacoesRef.current) : it
             )
             return { ...prev, [orderId]: updatedItems }
           })
@@ -260,32 +267,56 @@ export function EmLavagemPage() {
 
   async function handleTogglePeca(pedidoId: string, itemId: string, pecaIndex: number) {
     const item = (itensMap[pedidoId] || []).find(it => it.id === itemId)
-    if (!item || ocupado) return
-    setOcupado(true)
+    const chave = `${itemId}:${pecaIndex}`
+    if (!item || ocupado || loading || gravacoesRef.current.has(chave)) return
+    const anterior = item.pecas?.[pecaIndex]?.conferido ?? false
+    if (!conferenciasConfirmadasRef.current.has(itemId)) conferenciasConfirmadasRef.current.set(itemId, item)
+    const conferido = !anterior
+    gravacoesRef.current.set(chave, conferido)
+    setPecasSalvando(atuais => new Set(atuais).add(chave))
     setErro(null)
-    const conferido = !item.pecas?.[pecaIndex]?.conferido
-    try {
-      const { error } = await supabase.rpc('conferir_peca_lavagem', { p_item: itemId, p_indice: pecaIndex, p_conferido: conferido })
-      if (error) throw new Error(error.message)
+    setItensMap(atuais => ({
+      ...atuais,
+      [pedidoId]: (atuais[pedidoId] || []).map(linha =>
+        linha.id === itemId ? aplicarConferenciaPendente(linha, gravacoesRef.current) : linha),
+    }))
+    function receberItem(recebido: ItemPedido) {
+      const atualizado = mesclarConferencia(conferenciasConfirmadasRef.current, recebido, gravacoesRef.current)
       setItensMap(atuais => ({
         ...atuais,
-        [pedidoId]: (atuais[pedidoId] || []).map(linha => linha.id !== itemId ? linha : {
-          ...linha,
-          pecas: Array.from({ length: linha.quantidade }, (_, indice) => ({
-            ...(linha.pecas?.[indice] || { id_peca: 'Sem ID', conferido: false }),
-            ...(indice === pecaIndex ? { conferido } : {}),
-          })),
-        }),
+        [pedidoId]: (atuais[pedidoId] || []).map(linha =>
+          linha.id === itemId ? atualizado : linha),
       }))
+    }
+    try {
+      const { data, error } = await supabase.rpc('conferir_peca_rapida', {
+        p_item: itemId, p_indice: pecaIndex, p_conferido: conferido,
+      })
+      if (error) throw new Error(error.message)
+      gravacoesRef.current.delete(chave)
+      receberItem(data as ItemPedido)
     } catch (error) {
-      const mensagem = error instanceof Error ? error.message : String(error)
-      await loadData()
-      setErro(mensagem)
-    } finally { setOcupado(false) }
+      gravacoesRef.current.delete(chave)
+      // Confere só esta linha para recuperar inclusive uma resposta perdida da rede.
+      try {
+        const { data, error: falhaConsulta } = await supabase.from('item_pedido').select('*').eq('id', itemId).single()
+        if (falhaConsulta) throw falhaConsulta
+        receberItem(data as ItemPedido)
+      } catch {
+        receberItem(conferenciasConfirmadasRef.current.get(itemId) ?? item)
+      }
+      setErro(`Não foi possível confirmar a gravação desta peça. ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setPecasSalvando(atuais => {
+        const proximo = new Set(atuais)
+        proximo.delete(chave)
+        return proximo
+      })
+    }
   }
 
   async function handleFinalizarPedido(pedidoId: string) {
-    if (ocupado) return
+    if (ocupado || gravacoesRef.current.size > 0) return
     setOcupado(true)
     setErro(null)
     setMsg(null)
@@ -300,7 +331,7 @@ export function EmLavagemPage() {
   }
 
   async function handleFinalizarComManchas(pedido: PedidoCliente) {
-    if (ocupado) return
+    if (ocupado || gravacoesRef.current.size > 0) return
     const pendentes = (itensMap[pedido.id] || []).flatMap(item =>
       Array.from({ length: item.quantidade }, (_, indice) => ({
         item_id: item.id, indice, tipo: nomesTiposPorId.get(item.tipo_peca_id) || 'Peça',
@@ -347,13 +378,13 @@ export function EmLavagemPage() {
   }
 
   return (
-    <div className="grid" style={{ gap: 14 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+    <div className={`grid ${styles.page}`} style={{ gap: 14 }}>
+      <header className={styles.header}>
         <div>
-          <h1 style={{ fontSize: 22, letterSpacing: -0.2 }}>Em Lavagem</h1>
-          <div className="hint">Conferência individual das peças do enxoval por cliente. Clique nas peças para marcar como conferidas/dobradas.</div>
+          <h1>Em lavagem</h1>
+          <p>Toque na numeração para marcar a peça como dobrada.</p>
         </div>
-        <button className="btn" type="button" disabled={loading || ocupado} onClick={() => void loadData()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <button className="btn" type="button" disabled={loading || ocupado || pecasSalvando.size > 0} onClick={() => void loadData()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M23 4v6h-6" />
             <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
@@ -365,97 +396,59 @@ export function EmLavagemPage() {
       {erro ? <StatusBanner kind="error" message={erro} /> : null}
       {msg ? <StatusBanner kind="success" message={msg} /> : null}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div className={styles.tabs} role="group" aria-label="Área de lavagem">
         <button className="btn" type="button" aria-pressed={!abaManchadas} onClick={() => setParams({})}>Em lavagem</button>
         <button className="btn" type="button" aria-pressed={abaManchadas} onClick={() => setParams({ aba: 'manchadas' })}>
-          Manchadas separadas por tipo ({retidas.filter(pecaPendente).length})
+          Manchadas ({retidas.filter(pecaPendente).length})
         </button>
         {abaManchadas && params.get('cliente') && <button className="btn" type="button" onClick={() => setParams({ aba: 'manchadas' })}>Mostrar todos os clientes</button>}
       </div>
       {abaManchadas ? <ManchadasSeparadas pecas={retidas} clienteId={params.get('cliente') ?? ''} onChange={loadData} /> : <>
 
-      {/* Busca, filtros e ordenação */}
       {(pedidos.length > 0 || busca || tiposSelecionados.size > 0) && (
-        <section className="panel" style={{ padding: 14 }}>
-          <div className="row" style={{ gap: 12, alignItems: 'end', justifyContent: 'space-between' }}>
-          <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: '1 1 auto' }}>
-            <div className="field" style={{ minWidth: 240, flex: '1 1 auto' }}>
-              <label htmlFor="busca-cliente" style={{ marginBottom: 4 }}>Buscar cliente ou peça</label>
-              <input
-                id="busca-cliente"
-                type="text"
-                placeholder="Cliente, condomínio, apartamento ou peça..."
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
-              />
-            </div>
-            <div className="field" style={{ minWidth: 160 }}>
-              <label htmlFor="ordenacao" style={{ marginBottom: 4 }}>Ordenar por</label>
-              <select
-                id="ordenacao"
-                value={ordenacao}
-                onChange={(e) => setOrdenacao(e.target.value as Ordenacao)}
-                style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
-              >
+        <section className={`panel ${styles.filters}`} aria-label="Filtros da lavagem">
+          <div className={styles.filterFields}>
+            <label htmlFor="busca-cliente">Buscar cliente ou peça
+              <input id="busca-cliente" type="search" placeholder="Nome, número, bloco ou apartamento"
+                value={busca} onChange={e => setBusca(e.target.value)} />
+            </label>
+            <label htmlFor="ordenacao">Ordenar por
+              <select id="ordenacao" value={ordenacao} onChange={e => setOrdenacao(e.target.value as Ordenacao)}>
                 <option value="recentes">Mais recentes</option>
                 <option value="antigos">Mais antigos</option>
                 <option value="entrega">Entrega mais próxima</option>
                 <option value="proximo">Mais próximo de acabar</option>
                 <option value="cliente">Cliente (A–Z)</option>
               </select>
+            </label>
+          </div>
+          <div className={styles.statusFilter}>
+            <span id="exibir-pecas">Exibir peças</span>
+            <div className={styles.segmented} role="group" aria-labelledby="exibir-pecas">
+              <button type="button" aria-pressed={!somenteNaoDobradas} onClick={() => setSomenteNaoDobradas(false)}>Todas as peças</button>
+              <button type="button" aria-pressed={somenteNaoDobradas} onClick={() => setSomenteNaoDobradas(true)}>Só não dobradas</button>
             </div>
           </div>
-          <div className="hint" style={{ fontWeight: 600 }}>
+          {tipos.length > 0 && <details className={styles.typeFilters}>
+            <summary>Filtrar por tipo de peça{tiposSelecionados.size > 0 ? ` (${tiposSelecionados.size} selecionado(s))` : ''}</summary>
+            <div className={styles.typeChips}>
+              {tipos.map(tipo => {
+                const selecionado = tiposSelecionados.has(tipo.id)
+                return <button key={tipo.id} type="button" className="btn" aria-pressed={selecionado}
+                  onClick={() => alternarFiltroTipo(tipo.id)}
+                  style={{ borderColor: selecionado ? 'var(--accent)' : 'var(--border)',
+                    background: selecionado ? 'var(--accent-bg)' : 'var(--panel)',
+                    color: selecionado ? 'var(--accent)' : 'var(--text-h)' }}>
+                  {tipo.nome}
+                </button>
+              })}
+              {tiposSelecionados.size > 0 && <button className="btn" type="button" onClick={() => setTiposSelecionados(new Set())}>Limpar tipos</button>}
+            </div>
+          </details>}
+          <p className={styles.counter}>
             {pedidosFiltrados.length} {pedidosFiltrados.length === 1 ? 'pedido em lavagem' : 'pedidos em lavagem'}
-          </div>
-          </div>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 8 }}>
-            <input type="checkbox" checked={somenteNaoDobradas} onChange={e => setSomenteNaoDobradas(e.target.checked)} />
-            Mostrar somente peças não dobradas
-          </label>
-
-          {tipos.length > 0 ? (
-            <div style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <strong style={{ fontSize: 13, color: 'var(--text-h)' }}>Filtrar por peças</strong>
-                {tiposSelecionados.size > 0 ? (
-                  <button className="btn" type="button" onClick={() => setTiposSelecionados(new Set())} style={{ padding: '5px 10px', fontSize: 12 }}>
-                    Mostrar todas
-                  </button>
-                ) : null}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {tipos.map((tipo) => {
-                  const selecionado = tiposSelecionados.has(tipo.id)
-                  return (
-                    <button
-                      key={tipo.id}
-                      type="button"
-                      aria-pressed={selecionado}
-                      onClick={() => alternarFiltroTipo(tipo.id)}
-                      style={{
-                        padding: '7px 11px',
-                        borderRadius: 999,
-                        border: selecionado ? '1px solid var(--accent)' : '1px solid var(--border)',
-                        background: selecionado ? 'var(--accent-bg)' : 'var(--bg)',
-                        color: selecionado ? 'var(--accent)' : 'var(--text)',
-                        fontSize: 12,
-                        fontWeight: selecionado ? 700 : 500,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {selecionado ? '✓ ' : ''}{tipo.nome}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="hint" style={{ marginTop: 8, fontSize: 11 }}>
-                Você pode selecionar mais de uma peça. Os pedidos mostrarão somente os tipos marcados.
-              </div>
-            </div>
-          ) : null}
+            {tiposSelecionados.size > 0 && ` · ${tipos.filter(t => tiposSelecionados.has(t.id)).map(t => t.nome).join(', ')}`}
+          </p>
         </section>
       )}
 
@@ -489,11 +482,10 @@ export function EmLavagemPage() {
               >
                 {/* Header do Card */}
                 <div
-                  className="panelHeader"
+                  className={`panelHeader ${styles.orderHeader}`}
                   style={{
                     background: conf.finalizado ? 'color-mix(in srgb, var(--ok), transparent 95%)' : 'transparent',
                     borderBottom: '1px solid var(--border)',
-                    padding: '14px 16px',
                     flexWrap: 'wrap',
                     gap: 12
                   }}
@@ -530,7 +522,7 @@ export function EmLavagemPage() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div className={styles.orderActions}>
                     <span style={{ fontSize: 13, fontWeight: 600, color: conf.finalizado ? 'var(--ok)' : 'var(--muted)' }}>
                       Dobradas: {conf.conferidas} · Separadas: {conf.retidas} · Total: {conf.total}
                     </span>
@@ -538,7 +530,7 @@ export function EmLavagemPage() {
                       className="btn"
                       type="button"
                       onClick={() => void handleFinalizarPedido(p.id)}
-                      disabled={!conf.finalizado || ocupado || loading}
+                      disabled={!conf.finalizado || ocupado || loading || pecasSalvando.size > 0}
                       style={{
                         background: conf.finalizado ? 'var(--ok)' : 'transparent',
                         color: conf.finalizado ? '#fff' : 'var(--muted)',
@@ -554,7 +546,7 @@ export function EmLavagemPage() {
                       Concluir remessa
                     </button>}
                     {!conf.finalizado && conf.total > 0 && <button className="btn" type="button"
-                      disabled={ocupado || loading} onClick={() => void handleFinalizarComManchas(p)}
+                      disabled={ocupado || loading || pecasSalvando.size > 0} onClick={() => void handleFinalizarComManchas(p)}
                       style={{ minHeight: 44, whiteSpace: 'normal', borderColor: 'var(--warning)', color: 'var(--warning)' }}>
                       Concluir remessa com manchas
                     </button>}
@@ -562,15 +554,15 @@ export function EmLavagemPage() {
                 </div>
 
                 {/* Corpo do Card - Itens e Peças */}
-                <div className="panelBody" style={{ padding: 16, display: 'grid', gap: 14 }}>
+                <div className={`panelBody ${styles.orderBody}`}>
                   {somenteNaoDobradas && listItens.length > 0 && !listItens.some(item =>
                     Array.from({ length: item.quantidade }, (_, indice) => indice).some(indice =>
                       !item.pecas?.[indice]?.conferido && !separadasPorPosicao.has(`${item.id}:${indice}`),
                     ),
                   ) && <p className="hint">Nenhuma peça não dobrada nos tipos selecionados. A conclusão considera a remessa inteira.</p>}
-                  {retidas.some(r => r.cliente_id === p.cliente_id && r.pedido_origem_id !== p.id && pecaPendente(r)) && <div style={{ padding: 12, border: '1px solid var(--warning)', borderRadius: 10 }}>
+                  {retidas.some(r => r.cliente_id === p.cliente_id && r.pedido_origem_id !== p.id && pecaPendente(r)) && <div className={styles.previousPieces}>
                     Este cliente tem peças de remessas anteriores na lavanderia.
-                    <button className="btn" type="button" onClick={() => setParams({ aba: 'manchadas', cliente: p.cliente_id })} style={{ marginLeft: 8 }}>Consultar e juntar à remessa</button>
+                    <button className="btn" type="button" onClick={() => setParams({ aba: 'manchadas', cliente: p.cliente_id })}>Consultar peças anteriores</button>
                   </div>}
                   {retidas.filter(r => r.pedido_remessa_id === p.id && r.estado === 'em_remessa').map(r => <div className="hint" key={r.id}>
                     Peça pronta de remessa anterior anexada: <strong>{r.tipo_nome} nº {r.numero}</strong> · origem de {formatarDataBrasil(r.data_origem)}
@@ -603,7 +595,7 @@ export function EmLavagemPage() {
                           </div>
 
                           {/* Grid de peças clicáveis */}
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
+                          <div className={styles.pieceGrid}>
                             {indicesVisiveis.map(idx => {
                               const peca = pecasList[idx] || { id_peca: 'Sem ID', conferido: false }
                               const separada = separadasPorPosicao.get(`${item.id}:${idx}`)
@@ -615,8 +607,10 @@ export function EmLavagemPage() {
                               return (
                                 <div key={idx} style={{ display: 'grid', gap: 8, alignContent: 'start', minWidth: 0 }}>
                                 <button
+                                  className={styles.pieceButton}
                                   type="button"
-                                  disabled={ocupado || loading}
+                                  disabled={ocupado || loading || pecasSalvando.has(`${item.id}:${idx}`)}
+                                  aria-busy={pecasSalvando.has(`${item.id}:${idx}`)}
                                   onClick={() => void handleTogglePeca(p.id, item.id, idx)}
                                   style={{
                                     display: 'inline-flex',
@@ -638,11 +632,11 @@ export function EmLavagemPage() {
                                   }}
                                   title={peca.conferido ? 'Clique para desmarcar' : 'Clique para marcar como conferido/dobrado'}
                                 >
-                                  <span style={{ wordBreak: 'break-word', whiteSpace: 'normal', width: '100%', fontSize: 12, lineHeight: 1.2 }}>
+                                  <span style={{ wordBreak: 'break-word', whiteSpace: 'normal', width: '100%', fontSize: 16, lineHeight: 1.3 }}>
                                     {peca.id_peca || 'Sem ID'}
                                   </span>
-                                  <span style={{ fontSize: 10, fontWeight: 500, color: peca.conferido ? 'var(--ok)' : 'var(--muted)', marginTop: 2 }}>
-                                    {peca.conferido ? '✓ Dobrado' : 'Pendente'}
+                                  <span style={{ fontSize: 12, fontWeight: 500, color: peca.conferido ? 'var(--ok)' : 'var(--muted)', marginTop: 4 }}>
+                                    {peca.conferido ? '✓ Dobrada' : 'Não dobrada'}{pecasSalvando.has(`${item.id}:${idx}`) ? ' · salvando' : ''}
                                   </span>
                                 </button>
                                 </div>
@@ -654,46 +648,9 @@ export function EmLavagemPage() {
                     })
                   )}
 
-                  {/* Banner de Sinalização de Sucesso */}
-                  {conf.finalizado && (
-                    <div
-                      style={{
-                        background: 'color-mix(in srgb, var(--ok), transparent 90%)',
-                        border: '1px solid var(--ok)',
-                        borderRadius: '12px',
-                        padding: '12px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        animation: 'pulse 2s infinite'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ok)', fontWeight: 700, fontSize: 14 }}>
-                        <span style={{ fontSize: 20 }}>🎉</span>
-                        <span>{conf.retidas ? `Conferência concluída. ${conf.retidas} peça(s) ficam no controle separado.` : 'Todas as peças conferidas e dobradas com sucesso!'}</span>
-                      </div>
-                      <button
-                        className="btn"
-                        type="button"
-                        onClick={() => void handleFinalizarPedido(p.id)}
-                        disabled={ocupado || loading}
-                        style={{
-                          background: 'var(--ok)',
-                          color: '#fff',
-                          border: 'none',
-                          fontWeight: 700,
-                          fontSize: 12,
-                          padding: '6px 12px',
-                          borderRadius: '8px',
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 6px rgba(16, 185, 129, 0.25)'
-                        }}
-                      >
-                        Marcar como concluído
-                      </button>
-                    </div>
-                  )}
+                  {conf.finalizado && <p className={styles.ready}>
+                    {conf.retidas ? `Conferência concluída. ${conf.retidas} peça(s) ficam no controle separado.` : 'Todas as peças estão dobradas. A remessa pode ser concluída.'}
+                  </p>}
                 </div>
               </article>
             )

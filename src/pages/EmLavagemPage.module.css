@@ -1,0 +1,45 @@
+.page { min-width: 0; width: 100%; overflow-wrap: anywhere; }
+.header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.header h1 { margin: 0 0 4px; font-size: 24px; }
+.header p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tabs button { min-height: 46px; white-space: normal; }
+.tabs button[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+.filters { padding: 16px; min-width: 0; }
+.filterFields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+.filterFields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.filterFields input, .filterFields select { width: 100%; min-width: 0; min-height: 46px; font-size: 16px; }
+.statusFilter { display: grid; gap: 8px; margin-top: 14px; }
+.statusFilter > span { font-size: 13px; font-weight: 600; }
+.segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; background: var(--bg); border: 1px solid var(--border); padding: 4px; border-radius: 12px; }
+.segmented button { min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.segmented button[aria-pressed="true"] { background: var(--panel); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.counter { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+.typeFilters { margin-top: 14px; border-top: 1px solid var(--border); }
+.typeFilters summary { padding: 14px 0; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 700; }
+.typeChips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
+.typeChips button { min-height: 44px; white-space: normal; }
+.page .orderHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 14px; padding: 16px; }
+.orderHeader > div { min-width: 0; }
+.page .orderActions { display: grid; gap: 10px; justify-items: end; align-content: center; max-width: 320px; }
+.orderActions > span { line-height: 1.5; }
+.orderActions button { min-height: 46px; white-space: normal; width: 100%; }
+.page .orderBody { padding: 16px; display: grid; gap: 14px; }
+.page .pieceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.page .pieceButton { min-height: 66px; width: 100%; }
+.ready { margin: 0; padding: 12px; border-radius: 10px; border: 1px solid var(--ok); color: var(--ok); font-size: 13px; line-height: 1.5; }
+.previousPieces { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--warning); border-radius: 10px; font-size: 13px; line-height: 1.5; }
+.previousPieces button { min-height: 44px; white-space: normal; }
+@media (max-width: 680px) {
+  .header { align-items: flex-start; }
+  .header h1 { font-size: 23px; }
+  .header > div { min-width: 0; }
+  .header > button { min-height: 44px; flex-shrink: 0; }
+  .filters { padding: 12px; }
+  .filterFields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .page .orderHeader { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .page .orderActions { max-width: none; width: 100%; justify-items: start; }
+  .page .orderActions button { font-size: 14px; }
+  .page .orderBody { padding: 12px; }
+  .page .pieceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
