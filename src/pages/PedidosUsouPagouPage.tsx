@@ -663,7 +663,7 @@ export function PedidosUsouPagouPage() {
       window.setTimeout(() => {
         void exportReportWindow(
           printWindow,
-          nomeArquivoRelatorio(c.nome, 'cobranca'),
+          nomeArquivoRelatorio(c.nome, c.apartamento, c.bloco),
           isPng ? 'png' : 'pdf',
         ).catch((err: unknown) => {
           setErro(`Erro ao gerar relatório: ${err instanceof Error ? err.message : String(err)}`)
@@ -949,7 +949,11 @@ export function PedidosUsouPagouPage() {
 
       // ── COMPARTILHAR ─────────────────────────────────────
       const pdfBlob = pdf.output('blob')
-      const file = new File([pdfBlob], `${nomeArquivoRelatorio(c.nome)}.pdf`, { type: 'application/pdf' })
+      const file = new File(
+        [pdfBlob],
+        `${nomeArquivoRelatorio(c.nome, c.apartamento, c.bloco)}.pdf`,
+        { type: 'application/pdf' },
+      )
 
       const textoMensagem = `Olá, ${primeiroNome}! Tudo bem?\n\n` +
         `Segue o fechamento da lavanderia em PDF.\n\n` +
