@@ -9,6 +9,7 @@ import { StatusBanner } from '../components/StatusBanner'
 import { criarPdfRelatorio } from '../utils/reportPdf'
 import { formatarItemCobranca, linhasAdicionaisCobranca } from '../domain/piecePricing'
 import { exportReportWindow } from '../utils/exportReport'
+import { nomeArquivoRelatorio } from '../utils/reportFileName'
 
 function getBase64Image(imgUrl: string): Promise<string> {
   return new Promise((resolve) => {
@@ -662,7 +663,7 @@ export function PedidosUsouPagouPage() {
       window.setTimeout(() => {
         void exportReportWindow(
           printWindow,
-          `cobranca-${c.nome.replace(/\s+/g, '-')}`,
+          nomeArquivoRelatorio(c.nome, 'cobranca'),
           isPng ? 'png' : 'pdf',
         ).catch((err: unknown) => {
           setErro(`Erro ao gerar relatório: ${err instanceof Error ? err.message : String(err)}`)
@@ -948,7 +949,7 @@ export function PedidosUsouPagouPage() {
 
       // ── COMPARTILHAR ─────────────────────────────────────
       const pdfBlob = pdf.output('blob')
-      const file = new File([pdfBlob], `fechamento-${c.nome.replace(/\s+/g, '-')}.pdf`, { type: 'application/pdf' })
+      const file = new File([pdfBlob], `${nomeArquivoRelatorio(c.nome)}.pdf`, { type: 'application/pdf' })
 
       const textoMensagem = `Olá, ${primeiroNome}! Tudo bem?\n\n` +
         `Segue o fechamento da lavanderia em PDF.\n\n` +
