@@ -49,15 +49,16 @@ export async function fetchPedidosParaProjecao(): Promise<{ data: PedidoProjecao
   for (let inicio = 0; ; inicio += pagina) {
     const { data, error } = await supabase
       .from('pedido')
-      .select('data_pedido,peso_kg,status')
+      .select('data_pedido,peso_kg,status,lavagens_agrupadas')
       .is('deletado_em', null)
       .neq('status', 'cancelado')
       .order('data_pedido', { ascending: true })
       .range(inicio, inicio + pagina - 1)
 
     if (error) return { data: [], error: dbErrorMessage(error) }
-    const lote = (data ?? []) as PedidoProjecao[]
-    todos.push(...lote)
+    const lote = (data ?? []) as Array<PedidoProjecao & Pick<Pedido, 'lavagens_agrupadas'>>
+    // A união financeira mantém a demanda no dia em que cada lavagem ocorreu.
+    todos.push(...lote.flatMap<PedidoProjecao>(p => p.lavagens_agrupadas?.length ? p.lavagens_agrupadas : [p]))
     if (lote.length < pagina) break
   }
 

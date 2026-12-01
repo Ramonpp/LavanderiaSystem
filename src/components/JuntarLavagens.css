@@ -1,0 +1,27 @@
+.uniao-lavagens { padding: 16px; margin-bottom: 16px; border: 1px solid var(--accent-border); border-radius: 12px; background: var(--accent-bg); }
+.uniao-lavagens p { margin: 10px 0; }
+.uniao-cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.uniao-cabecalho h3, .uniao-previa h4 { margin: 0; }
+.uniao-lavagens .field { min-width: 0; margin: 12px 0; }
+.uniao-lavagens select, .uniao-lavagens input:not([type=checkbox]) { width: 100%; min-width: 0; box-sizing: border-box; }
+.uniao-opcoes { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 12px 0; }
+.uniao-opcao { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); cursor: pointer; }
+.uniao-opcao.selecionada { border-color: var(--accent); }
+.uniao-opcao input[type=checkbox] { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; }
+.uniao-opcao > span { flex: 1; min-width: 0; }
+.uniao-opcao > span > span { display: block; font-size: 12px; margin-top: 4px; }
+.uniao-opcao > strong { white-space: nowrap; }
+.uniao-previa { padding-top: 12px; border-top: 1px solid var(--border); }
+.uniao-previa dl > div { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0; }
+.uniao-previa dd { margin: 0; font-weight: 700; text-align: right; }
+.uniao-historico { margin-top: 8px; font-size: 12px; white-space: normal; }
+.uniao-historico summary { color: var(--accent); cursor: pointer; }
+.uniao-historico > div { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.uniao-historico a { display: block; margin-top: 6px; }
+.uniao-historico p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+@media (max-width: 600px) {
+  .uniao-lavagens { padding: 12px; }
+  .uniao-lavagens > .btn, .uniao-previa > .btn { width: 100%; min-height: 44px; white-space: normal; }
+  .uniao-opcao { padding: 10px; gap: 8px; font-size: 13px; }
+  .uniao-lavagens select, .uniao-lavagens input:not([type=checkbox]) { font-size: 16px; min-height: 44px; }
+}

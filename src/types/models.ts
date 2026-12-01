@@ -58,6 +58,16 @@ export type Pedido = {
   entrega_mensagem_enviada_em?: string | null
   entregue_em?: string | null
   deletado_em?: string | null
+  pedido_unificado_id?: string | null
+  lavagens_agrupadas?: Array<{
+    id: string
+    data_pedido: string
+    peso_kg: number
+    status: OrderStatus
+    foto_drive_id?: string | null
+    foto_entrega_drive_id?: string | null
+    observacoes?: string | null
+  }>
   criado_em: string
 }
 

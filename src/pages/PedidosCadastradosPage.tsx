@@ -14,6 +14,7 @@ import { formatBRL, normalizeSearch } from '../lib/format'
 import { StatusBanner } from '../components/StatusBanner'
 import { enviarCobrancaWebhook } from '../data/webhook'
 import { linhasAdicionaisCobranca, subtotalAdicionalItem } from '../domain/piecePricing'
+import { JuntarLavagens, HistoricoLavagens } from '../components/JuntarLavagens'
 
 const statusOpções: OrderStatus[] = ['recebido', 'em_lavagem', 'pronto', 'entregue', 'cancelado']
 const pagamentoOpcoes: Array<{ value: PagamentoStatus; label: string }> = [
@@ -47,6 +48,7 @@ export function PedidosCadastradosPage() {
   const [enviandoId, setEnviandoId] = useState<string | null>(null)
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [juntando, setJuntando] = useState(false)
 
   /* ── Filtros ────────────────────────────────────────── */
   const [filtroMes, setFiltroMes] = useState('todos')
@@ -273,10 +275,16 @@ export function PedidosCadastradosPage() {
       {msg ? <StatusBanner kind="success" message={msg} /> : null}
 
       <section className="panel" id="pedidos-cadastrados" style={{ marginTop: 12 }}>
-        <div className="panelHeader" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border)', marginBottom: 12 }}>
+        <div className="panelHeader" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border)', marginBottom: 12, flexWrap: 'wrap' }}>
           <h2 style={{ fontSize: 18, color: 'var(--accent)' }}>Pedidos cadastrados</h2>
+          <button className="btn" type="button" onClick={() => setJuntando(true)}>Juntar lavagens</button>
         </div>
         <div className="panelBody" style={{ paddingTop: 0 }}>
+          {juntando && <JuntarLavagens pedidos={pedidos} onFechar={() => setJuntando(false)} onConcluido={async () => {
+            await reloadAll()
+            setJuntando(false)
+            setMsg('Lavagens reunidas em um único pedido, com o mínimo aplicado uma vez.')
+          }} />}
           {/* Filtros */}
           <div className="row" style={{ marginBottom: 14, gap: 12, alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 12 }}>
             <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -376,6 +384,7 @@ export function PedidosCadastradosPage() {
                       <div style={{ fontWeight: 600, color: 'var(--text-h)' }}>
                         {formatarNomeCliente(p.cliente)}
                       </div>
+                      <HistoricoLavagens pedido={p} />
                       {p.foto_drive_id && (
                         <div style={{ marginTop: 4 }}>
                           <a
@@ -541,6 +550,7 @@ export function PedidosCadastradosPage() {
                 <div className="mobile-card-header">
                   <div>
                     <div className="mobile-card-title">{formatarNomeCliente(p.cliente)}</div>
+                    <HistoricoLavagens pedido={p} />
                     <div className="hint" style={{ fontSize: 11, marginTop: 2 }}>
                       Data: {new Date(`${p.data_pedido}T00:00:00`).toLocaleDateString('pt-BR')}
                     </div>
