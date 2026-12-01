@@ -8,6 +8,8 @@ export type PreviaUniao = {
   total_pago: number
   peso_kg: number
   quantidade: number
+  status_resultante: string
+  pecas: Array<{ tipo_peca_id: string; nome: string; quantidade: number }>
 }
 
 export async function prepararUniaoLavagens(ids: string[]) {

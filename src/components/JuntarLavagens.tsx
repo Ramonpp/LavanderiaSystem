@@ -27,8 +27,6 @@ export function JuntarLavagens({ pedidos, onConcluido, onFechar }: {
     .filter(([id]) => abertos.filter(p => p.cliente_id === id).length >= 2)
     .sort((a, b) => (a[1]?.nome ?? '').localeCompare(b[1]?.nome ?? '', 'pt-BR'))
   const candidatos = abertos.filter(p => p.cliente_id === clienteId)
-  const selecionados = candidatos.filter(p => ids.includes(p.id))
-  const statusSelecionado = selecionados[0]?.status
   const numero = valor.trim() ? Number(valor.replace(',', '.')) : NaN
   const valorValido = Number.isFinite(numero) && numero >= 0 && numero <= 1000000
     && Math.abs(numero * 100 - Math.round(numero * 100)) < 0.00001
@@ -70,8 +68,8 @@ export function JuntarLavagens({ pedidos, onConcluido, onFechar }: {
       <h3>Juntar lavagens</h3>
       <button className="btn" type="button" onClick={onFechar} disabled={ocupado}>Fechar</button>
     </div>
-    <p>Selecione lavagens do mesmo cliente, do mesmo dia ou de dias próximos. O peso e as peças serão somados e o mínimo de R$ 40 será cobrado uma vez.</p>
-    <p className="hint">Escolha lavagens com pagamento em aberto e na mesma etapa de serviço, para manter a conferência e a entrega corretas.</p>
+    <p>Selecione as lavagens do mesmo cliente que deseja juntar, de qualquer data, etapa ou valor. O peso e as quantidades de cada tipo de peça serão somados e o mínimo de R$ 40 será cobrado uma vez.</p>
+    <p className="hint">Lavagens já pagas não podem ser selecionadas. Se houver etapas diferentes, o pedido unido fica na etapa mais atrasada, mantendo a conferência das peças.</p>
     {erro && <StatusBanner kind="error" message={erro} />}
     <div className="field">
       <label htmlFor="uniao-cliente">Cliente, condomínio, bloco e apartamento</label>
@@ -87,13 +85,11 @@ export function JuntarLavagens({ pedidos, onConcluido, onFechar }: {
     </div>
     <div className="uniao-opcoes">
       {candidatos.map(p => {
-        const outraEtapa = statusSelecionado != null && p.status !== statusSelecionado
         return <label key={p.id} className={`uniao-opcao${ids.includes(p.id) ? ' selecionada' : ''}`}>
-          <input type="checkbox" checked={ids.includes(p.id)} disabled={ocupado || outraEtapa || (!ids.includes(p.id) && ids.length >= 20)}
+          <input type="checkbox" checked={ids.includes(p.id)} disabled={ocupado || (!ids.includes(p.id) && ids.length >= 20)}
             onChange={() => alterarSelecao(p.id)} />
           <span><strong>{dataBR(p.data_pedido)} · {Number(p.peso_kg).toLocaleString('pt-BR')} kg</strong>
             <span>{etapa(p.status)} · Pedido {p.id.slice(0, 8)}</span>
-            {outraEtapa && <span className="hint">Etapa diferente das lavagens selecionadas</span>}
           </span>
           <strong>{formatBRL(receitaPedido(p))}</strong>
         </label>
@@ -106,6 +102,11 @@ export function JuntarLavagens({ pedidos, onConcluido, onFechar }: {
     {previa && <div className="uniao-previa">
       <h4>Confira antes de juntar</h4>
       <p>{previa.quantidade} lavagens · {Number(previa.peso_kg).toLocaleString('pt-BR')} kg</p>
+      <p className="hint">Etapa após juntar: {etapa(previa.status_resultante)}</p>
+      <dl aria-label="Quantidades das peças juntas">
+        {previa.pecas.map(p => <div key={p.tipo_peca_id}><dt>{p.nome}</dt><dd>{p.quantidade}</dd></div>)}
+        <div><dt>Total de peças</dt><dd>{previa.pecas.reduce((soma, p) => soma + p.quantidade, 0)}</dd></div>
+      </dl>
       <div className="field">
         <label htmlFor="uniao-valor">Valor combinado antes do mínimo (R$)</label>
         <input id="uniao-valor" inputMode="decimal" value={valor} disabled={ocupado} onChange={e => setValor(e.target.value)} />

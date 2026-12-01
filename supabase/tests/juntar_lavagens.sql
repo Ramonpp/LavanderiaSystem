@@ -8,6 +8,7 @@ declare
   c uuid;
   outro uuid;
   tipo uuid;
+  tipo2 uuid;
   a uuid;
   b uuid;
   d uuid;
@@ -77,7 +78,38 @@ begin
   select * into p from public.pedido where id=destino;
   assert p.preco_fixo+p.adicional_pecas-p.desconto_valor=47.5 and p.adicional_pecas=15;
 
-  -- Proteções: valor alterado após a prévia, cliente distinto, etapa distinta, pago e total pago excessivo.
+  -- Etapas e valores livres; soma por tipo sem perder peças nem conferências.
+  select id into tipo2 from public.tipo_peca where id<>tipo limit 1;
+  assert tipo2 is not null, 'O teste usa dois tipos de peça';
+  insert into public.pedido(cliente_id,data_pedido,peso_kg,preco_fixo,status,entregue_em)
+    values(c,'2026-11-28',2,65,'entregue',now()) returning id into a;
+  insert into public.pedido(cliente_id,data_pedido,peso_kg,preco_fixo,status)
+    values(c,'2026-11-29',3,80,'pronto') returning id into b;
+  insert into public.pedido(cliente_id,data_pedido,peso_kg,preco_por_kg,status)
+    values(c,'2026-12-01',1,20,'em_lavagem') returning id into d;
+  insert into public.item_pedido(pedido_id,tipo_peca_id,quantidade,pecas)
+    values(a,tipo,3,'[{"id_peca":"A1","conferido":true},{"id_peca":"A2","conferido":true},{"id_peca":"A3","conferido":true}]') returning id into i;
+  insert into public.item_pedido(pedido_id,tipo_peca_id,quantidade) values(b,tipo,5),(b,tipo2,2),(d,tipo,1);
+  previa := public.preparar_uniao_lavagens(array[a,b,d]);
+  assert (previa->>'valor_sugerido')::numeric=165 and previa->>'status_resultante'='em_lavagem';
+  assert (select (x->>'quantidade')::int=9 from jsonb_array_elements(previa->'pecas') x where x->>'tipo_peca_id'=tipo::text);
+  assert (select (x->>'quantidade')::int=2 from jsonb_array_elements(previa->'pecas') x where x->>'tipo_peca_id'=tipo2::text);
+  update public.item_pedido set quantidade=4 where id=i;
+  rejeitou := false;
+  begin perform public.juntar_lavagens(array[a,b,d],165,previa->>'assinatura');
+  exception when others then rejeitou := sqlerrm like 'As lavagens mudaram%'; end;
+  assert rejeitou, 'Peças alteradas após a prévia exigem nova conferência';
+  update public.item_pedido set quantidade=3 where id=i;
+  previa := public.preparar_uniao_lavagens(array[a,b,d]);
+  destino := public.juntar_lavagens(array[a,b,d],165,previa->>'assinatura');
+  select * into p from public.pedido where id=destino;
+  assert p.status='em_lavagem' and p.entregue_em is null and p.peso_kg=6 and p.preco_fixo=165;
+  assert (select sum(quantidade)=9 from public.item_pedido where pedido_id=destino and tipo_peca_id=tipo);
+  assert (select sum(quantidade)=2 from public.item_pedido where pedido_id=destino and tipo_peca_id=tipo2);
+  assert (select count(*)=4 and sum(quantidade)=11 from public.item_pedido where pedido_id=destino);
+  assert (select pecas->0->>'id_peca'='A1' and (pecas->2->>'conferido')::boolean from public.item_pedido where id=i);
+
+  -- Proteções: valor alterado após a prévia, cliente distinto, pago e total pago excessivo.
   insert into public.pedido(cliente_id,peso_kg,preco_por_kg) values(c,2,10) returning id into a;
   insert into public.pedido(cliente_id,peso_kg,preco_por_kg) values(c,1.5,10) returning id into b;
   previa := public.preparar_uniao_lavagens(array[a,b]);
@@ -92,10 +124,8 @@ begin
   exception when others then rejeitou := sqlerrm like '%mesmo cliente%'; end;
   assert rejeitou;
   update public.pedido set cliente_id=c,status='entregue' where id=b;
-  rejeitou := false;
-  begin perform public.preparar_uniao_lavagens(array[a,b]);
-  exception when others then rejeitou := sqlerrm like '%mesma etapa%'; end;
-  assert rejeitou;
+  previa := public.preparar_uniao_lavagens(array[a,b]);
+  assert previa->>'status_resultante'='recebido', 'Etapas distintas são permitidas';
   update public.pedido set status='recebido',pagamento_status='pago' where id=b;
   rejeitou := false;
   begin perform public.preparar_uniao_lavagens(array[a,b]);
