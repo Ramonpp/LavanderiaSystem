@@ -1757,7 +1757,7 @@ export function PedidosUsouPagouPage() {
                               const sel = selectedPedidoIds[item.cliente.id]
                               return sel && sel.size > 0
                                 ? `Gerar PDF (${sel.size} selecionado${sel.size > 1 ? 's' : ''})`
-                                : 'Gerar Relatório (PDF)'
+                                : 'Gerar PDF'
                             })()}
                           </button>
 
@@ -1767,7 +1767,12 @@ export function PedidosUsouPagouPage() {
                             <button
                               className="btn btnSuccess"
                               type="button"
-                              onClick={() => handleCompartilharPDF(item.cliente, item.pedidos, item.pesoTotal, item.valorTotal)}
+                              onClick={() => {
+                                const pedidosParaAcao = getPedidosParaAcao(item.cliente.id, item.pedidos)
+                                const pesoSel = pedidosParaAcao.reduce((s, p) => s + Number(p.peso_kg || 0), 0)
+                                const valorSel = pedidosParaAcao.reduce((s, p) => s + receitaPedido(p), 0)
+                                handleCompartilharPDF(item.cliente, pedidosParaAcao, pesoSel, valorSel)
+                              }}
                               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '8px 14px' }}
                             >
                               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1777,7 +1782,12 @@ export function PedidosUsouPagouPage() {
                                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                               </svg>
-                              Compartilhar
+                              {(() => {
+                                const sel = selectedPedidoIds[item.cliente.id]
+                                return sel && sel.size > 0
+                                  ? `Compartilhar PDF (${sel.size} selecionado${sel.size > 1 ? 's' : ''})`
+                                  : 'Compartilhar PDF'
+                              })()}
                             </button>
                           )}
 
