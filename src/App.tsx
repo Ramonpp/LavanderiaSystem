@@ -25,6 +25,7 @@ const PedidosUsouPagouPage = lazy(() => import('./pages/PedidosUsouPagouPage').t
 const HistoricoPedidosPage = lazy(() => import('./pages/HistoricoPedidosPage').then((m) => ({ default: m.HistoricoPedidosPage })))
 const FluxoEmpresaPage = lazy(() => import('./pages/FluxoEmpresaPage').then((m) => ({ default: m.FluxoEmpresaPage })))
 const CobrancasPage = lazy(() => import('./pages/CobrancasPage').then((m) => ({ default: m.CobrancasPage })))
+const HistoricoPagamentosPage = lazy(() => import('./pages/HistoricoPagamentosPage').then((m) => ({ default: m.HistoricoPagamentosPage })))
 const ProjecaoDemandaPage = lazy(() => import('./pages/ProjecaoDemandaPage').then((m) => ({ default: m.ProjecaoDemandaPage })))
 export default function App() {
   const [session, setSession] = useState<any>(null)
@@ -115,6 +116,7 @@ export default function App() {
         <Route path="/pedidos/usou-pagou" element={<PedidosUsouPagouPage />} />
         <Route path="/pedidos/historico" element={<HistoricoPedidosPage />} />
         <Route path="/cobrancas" element={<CobrancasPage />} />
+        <Route path="/cobrancas/pagamentos" element={<HistoricoPagamentosPage />} />
         <Route path="/pedidos" element={<Navigate to="/pedidos/lista" replace />} />
         <Route path="/pecas" element={<TiposPecaPage />} />
         <Route path="/despesas/criar" element={<DespesasPage mode="criar" />} />

@@ -188,6 +188,7 @@ export function AppShell() {
   const [isMobileOpen, setIsMobileOpen] = useState(false)
   const [theme, setTheme] = useState<Theme>(resolveTheme)
   const [isPedidosOpen, setIsPedidosOpen] = useState(() => location.pathname.startsWith('/pedidos') && !location.pathname.startsWith('/pedidos/expedicao'))
+  const [isCobrancasOpen, setIsCobrancasOpen] = useState(() => location.pathname.startsWith('/cobrancas'))
   const [isDespesasOpen, setIsDespesasOpen] = useState(() => location.pathname.startsWith('/despesas'))
   const [isClientesOpen, setIsClientesOpen] = useState(() => location.pathname.startsWith('/clientes'))
   const [isMaquinasOpen, setIsMaquinasOpen] = useState(() => ['/maquinas', '/custos', '/simulacao'].some((rota) => location.pathname.startsWith(rota)))
@@ -199,6 +200,9 @@ export function AppShell() {
     }
     if (location.pathname.startsWith('/despesas')) {
       setIsDespesasOpen(true)
+    }
+    if (location.pathname.startsWith('/cobrancas')) {
+      setIsCobrancasOpen(true)
     }
     if (location.pathname.startsWith('/clientes')) {
       setIsClientesOpen(true)
@@ -350,6 +354,58 @@ export function AppShell() {
                       }
                     >
                       Histórico
+                    </NavLink>
+                  </div>
+                </div>
+              )
+            }
+
+            const isCobrancas = item.to === '/cobrancas'
+
+            if (isCobrancas) {
+              return (
+                <div key={item.to} className={styles.navGroup}>
+                  <div
+                    title={isCollapsed ? item.label : undefined}
+                    onClick={() => {
+                      if (isCollapsed) {
+                        setIsCollapsed(false)
+                        setIsCobrancasOpen(true)
+                      } else {
+                        setIsCobrancasOpen(!isCobrancasOpen)
+                      }
+                    }}
+                    className={styles.navItem}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <span className={styles.navIcon} aria-hidden="true">{item.icon}</span>
+                    <span className={styles.navLabel}>
+                      <span className={styles.navItemTitle}>{item.label}</span>
+                      <span className={styles.navItemDesc}>{item.desc}</span>
+                    </span>
+                    {!isCollapsed && (
+                      <span className={`${styles.chevron} ${isCobrancasOpen ? styles.chevronOpen : ''}`}>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </span>
+                    )}
+                  </div>
+                  <div className={`${styles.subMenu} ${isCobrancasOpen ? styles.subMenuOpen : styles.subMenuClosed}`}>
+                    <NavLink
+                      to="/cobrancas"
+                      end
+                      onClick={() => setIsMobileOpen(false)}
+                      className={({ isActive }) => isActive ? `${styles.subNavItem} ${styles.subActive}` : styles.subNavItem}
+                    >
+                      Cobranças em aberto
+                    </NavLink>
+                    <NavLink
+                      to="/cobrancas/pagamentos"
+                      onClick={() => setIsMobileOpen(false)}
+                      className={({ isActive }) => isActive ? `${styles.subNavItem} ${styles.subActive}` : styles.subNavItem}
+                    >
+                      LOG de pagamentos
                     </NavLink>
                   </div>
                 </div>

@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchPedidos } from '../data/pedidos'
 import {
   atualizarPermissaoWhatsapp,
-  fetchHistoricoPagamentos,
   fetchPagamentos,
   registrarCobranca,
   registrarPagamento,
-  type PagamentoHistorico,
 } from '../data/financeiro'
 import { receitaPedido } from '../domain/finance'
-import { formatBRL, normalizeSearch } from '../lib/format'
+import { formatBRL } from '../lib/format'
 import { StatusBanner } from '../components/StatusBanner'
 import type { ClienteFormaPagamento, Pagamento, PedidoCliente } from '../types/models'
 import { supabase } from '../lib/supabase'
@@ -39,25 +37,9 @@ function dataBR(valor: string) {
   return new Date(`${valor}T12:00:00`).toLocaleDateString('pt-BR')
 }
 
-function dataIsoBrasil(valor: string | Date) {
-  const data = typeof valor === 'string' ? new Date(valor) : valor
-  const partes = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(data)
-  const parte = (tipo: string) => partes.find((item) => item.type === tipo)?.value ?? ''
-  return `${parte('year')}-${parte('month')}-${parte('day')}`
-}
-
-function dataHoraBrasil(valor: string) {
-  return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium',
-  }).format(new Date(valor))
-}
-
 export function CobrancasPage() {
   const [pedidos, setPedidos] = useState<PedidoCliente[]>([])
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
-  const [historicoPagamentos, setHistoricoPagamentos] = useState<PagamentoHistorico[]>([])
   const [clientesInfo, setClientesInfo] = useState<Record<string, Omit<ClienteCobranca, 'pedidos' | 'total'>>>({})
   const [erro, setErro] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -66,19 +48,10 @@ export function CobrancasPage() {
   const [valorPagamento, setValorPagamento] = useState('')
   const [formaPagamento, setFormaPagamento] = useState<ClienteFormaPagamento>('pix')
   const [salvando, setSalvando] = useState(false)
-  const hojeBrasil = dataIsoBrasil(new Date())
-  const [buscaPagamentos, setBuscaPagamentos] = useState('')
-  const [dataInicioPagamentos, setDataInicioPagamentos] = useState(`${hojeBrasil.slice(0, 8)}01`)
-  const [dataFimPagamentos, setDataFimPagamentos] = useState(hojeBrasil)
 
   async function recarregar() {
     setErro(null)
-    const [{ data: pedidosData, error: pedidosError }, historicoRes] = await Promise.all([
-      fetchPedidos(),
-      fetchHistoricoPagamentos(),
-    ])
-    setHistoricoPagamentos(historicoRes.data)
-    if (historicoRes.error) setErro(historicoRes.error)
+    const { data: pedidosData, error: pedidosError } = await fetchPedidos()
     if (pedidosError) {
       setErro(pedidosError)
       return
@@ -146,23 +119,6 @@ export function CobrancasPage() {
   }, [busca, clientesInfo, pagamentos, pedidos])
 
   const totalAberto = clientes.reduce((soma, cliente) => soma + cliente.total, 0)
-
-  const historicoFiltrado = useMemo(() => {
-    const termo = normalizeSearch(buscaPagamentos.trim())
-    return historicoPagamentos.filter((pagamento) => {
-      const dataLocal = dataIsoBrasil(pagamento.criado_em)
-      if (dataInicioPagamentos && dataLocal < dataInicioPagamentos) return false
-      if (dataFimPagamentos && dataLocal > dataFimPagamentos) return false
-      const cliente = pagamento.pedido?.cliente
-      if (!termo) return true
-      return normalizeSearch([
-        cliente?.nome, cliente?.condominio, cliente?.bloco, cliente?.apartamento,
-        pagamento.forma, pagamento.observacoes,
-      ].filter(Boolean).join(' ')).includes(termo)
-    })
-  }, [buscaPagamentos, dataFimPagamentos, dataInicioPagamentos, historicoPagamentos])
-
-  const totalHistoricoFiltrado = historicoFiltrado.reduce((soma, pagamento) => soma + Number(pagamento.valor), 0)
 
   function mensagemCobranca(cliente: ClienteCobranca) {
     const itens = cliente.pedidos
@@ -247,65 +203,6 @@ export function CobrancasPage() {
             <label htmlFor="busca-cobranca">Buscar cliente</label>
             <input id="busca-cobranca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, condomínio, bloco ou apartamento" />
           </div>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panelHeader" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h2 style={{ fontSize: 17 }}>LOG de pagamentos</h2>
-            <div className="hint">Contas registradas como recebidas, com data e horário de Brasília.</div>
-          </div>
-          <strong style={{ color: 'var(--ok)' }}>{formatBRL(totalHistoricoFiltrado)}</strong>
-        </div>
-        <div className="panelBody grid" style={{ gap: 12 }}>
-          <div className="row" style={{ alignItems: 'end' }}>
-            <div className="field" style={{ minWidth: 220, flex: 1 }}>
-              <label htmlFor="busca-pagamentos">Buscar pagamento</label>
-              <input id="busca-pagamentos" type="search" value={buscaPagamentos} onChange={(e) => setBuscaPagamentos(e.target.value)} placeholder="Nome, condomínio, bloco ou apartamento" />
-            </div>
-            <div className="field">
-              <label htmlFor="pagamentos-inicio">De</label>
-              <input id="pagamentos-inicio" type="date" value={dataInicioPagamentos} onChange={(e) => setDataInicioPagamentos(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="pagamentos-fim">Até</label>
-              <input id="pagamentos-fim" type="date" value={dataFimPagamentos} onChange={(e) => setDataFimPagamentos(e.target.value)} />
-            </div>
-          </div>
-
-          <div className="tableWrap desktop-only">
-            <table>
-              <thead><tr><th>Registrado em</th><th>Cliente</th><th>Local</th><th>Pedido</th><th>Forma</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
-              <tbody>
-                {historicoFiltrado.map((pagamento) => {
-                  const cliente = pagamento.pedido?.cliente
-                  const local = [cliente?.condominio, cliente?.bloco ? `Bloco ${cliente.bloco}` : null, cliente?.apartamento ? `Apto ${cliente.apartamento}` : null].filter(Boolean).join(' · ')
-                  return <tr key={pagamento.id}>
-                    <td>{dataHoraBrasil(pagamento.criado_em)}</td>
-                    <td><strong>{cliente?.nome ?? 'Cliente não encontrado'}</strong></td>
-                    <td>{local || '—'}</td>
-                    <td>{pagamento.pedido?.data_pedido ? dataBR(pagamento.pedido.data_pedido) : '—'}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{pagamento.forma}</td>
-                    <td style={{ textAlign: 'right' }}><strong>{formatBRL(Number(pagamento.valor))}</strong></td>
-                  </tr>
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mobile-card-list mobile-only">
-            {historicoFiltrado.map((pagamento) => {
-              const cliente = pagamento.pedido?.cliente
-              return <div className="mobile-card" key={pagamento.id}>
-                <div className="mobile-card-header"><strong>{cliente?.nome ?? 'Cliente não encontrado'}</strong><strong>{formatBRL(Number(pagamento.valor))}</strong></div>
-                <div>{[cliente?.bloco ? `Bloco ${cliente.bloco}` : null, cliente?.apartamento ? `Apto ${cliente.apartamento}` : null].filter(Boolean).join(' · ') || 'Local não cadastrado'}</div>
-                <div className="hint">{dataHoraBrasil(pagamento.criado_em)} · {pagamento.forma}</div>
-              </div>
-            })}
-          </div>
-
-          {historicoFiltrado.length === 0 ? <div className="hint">Nenhum pagamento encontrado nesses filtros.</div> : null}
         </div>
       </section>
 
