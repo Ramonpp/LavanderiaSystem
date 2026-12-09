@@ -21,6 +21,7 @@ export function HistoricoPedidosPage() {
   // Seleção múltipla de clientes
   const [selectedClienteIds, setSelectedClienteIds] = useState<Set<string>>(new Set())
   const [buscaCliente, setBuscaCliente] = useState('')
+  const [buscaPeca, setBuscaPeca] = useState('')
 
   // Filtro de período
   const hoje = new Date().toISOString().slice(0, 10)
@@ -61,14 +62,17 @@ export function HistoricoPedidosPage() {
           setItensMap(grouped)
         }
       }
-    } catch (err: any) {
-      setErro(`Erro ao carregar dados: ${err.message}`)
+    } catch (err: unknown) {
+      setErro(`Erro ao carregar dados: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => { void carregarDados() }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void carregarDados() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   function getPecaNome(tipoPecaId: string): string {
     return tiposPeca.find((t) => t.id === tipoPecaId)?.nome || 'Peça'
@@ -118,8 +122,9 @@ export function HistoricoPedidosPage() {
   }
 
   function buscarHistorico() {
-    if (selectedClienteIds.size === 0) {
-      setErro('Selecione ao menos um cliente.')
+    const termoPeca = normalizeSearch(buscaPeca.trim())
+    if (selectedClienteIds.size === 0 && !termoPeca) {
+      setErro('Selecione ao menos um cliente ou informe uma peça anterior.')
       return
     }
     if (!dataInicio || !dataFim) {
@@ -130,8 +135,16 @@ export function HistoricoPedidosPage() {
     setErro(null)
 
     const resultado = pedidos.filter((p) => {
-      if (!selectedClienteIds.has(p.cliente_id)) return false
+      if (selectedClienteIds.size > 0 && !selectedClienteIds.has(p.cliente_id)) return false
       if (p.data_pedido < dataInicio || p.data_pedido > dataFim) return false
+      if (termoPeca) {
+        const encontrouPeca = (itensMap[p.id] || []).some((item) => {
+          const tipo = normalizeSearch(getPecaNome(item.tipo_peca_id))
+          const numeros = (item.pecas || []).map((peca) => normalizeSearch(peca.id_peca || ''))
+          return tipo.includes(termoPeca) || numeros.some((numero) => numero.includes(termoPeca))
+        })
+        if (!encontrouPeca) return false
+      }
       return true
     }).sort((a, b) => a.data_pedido.localeCompare(b.data_pedido))
 
@@ -454,6 +467,17 @@ export function HistoricoPedidosPage() {
                 onChange={(e) => setDataFim(e.target.value)}
               />
             </div>
+            <div className="field">
+              <label htmlFor="hist-peca">Buscar peça anterior</label>
+              <input
+                id="hist-peca"
+                type="search"
+                value={buscaPeca}
+                onChange={(e) => setBuscaPeca(e.target.value)}
+                placeholder="Tipo ou número da peça"
+              />
+              <span className="hint">Sem selecionar cliente, a busca procura em todo o histórico.</span>
+            </div>
 
             {/* Atalhos de período */}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -505,7 +529,7 @@ export function HistoricoPedidosPage() {
               type="button"
               className="btn btnPrimary"
               onClick={buscarHistorico}
-              disabled={buscando || selectedClienteIds.size === 0}
+              disabled={buscando || (selectedClienteIds.size === 0 && !buscaPeca.trim())}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4 }}
             >
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

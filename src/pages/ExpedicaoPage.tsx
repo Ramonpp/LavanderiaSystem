@@ -24,7 +24,6 @@ function localCliente(pedido: PedidoCliente) {
 }
 
 function mensagemLote(pedidos: PedidoCliente[], retidas: PecaRetida[]) {
-  const pedidosDoLote = new Set(pedidos.map(p => p.id))
   const grupos = new Map<string, PedidoCliente[]>()
   pedidos.forEach((pedido) => {
     const condominio = pedido.cliente?.condominio?.trim() || 'Sem condomínio cadastrado'
@@ -39,11 +38,9 @@ function mensagemLote(pedidos: PedidoCliente[], retidas: PecaRetida[]) {
     return `🏢 *${condominio}*\n${clientes}`
   }).join('\n\n')
   const detalhes = pedidos.flatMap(pedido => {
-    const retencoes = retidas.filter(r => r.pedido_origem_id === pedido.id && pecaPendente(r) && (!r.pedido_remessa_id || !pedidosDoLote.has(r.pedido_remessa_id)))
     const devolucoes = retidas.filter(r => r.pedido_remessa_id === pedido.id && r.estado === 'em_remessa')
     const nome = pedido.cliente?.nome ?? 'Cliente'
     return [
-      retencoes.length ? `${nome} · ficam separadas na lavanderia: ${retencoes.map(r => `${r.tipo_nome} nº ${r.numero}`).join(', ')}` : '',
       devolucoes.length ? `${nome} · devolução de peças anteriores: ${devolucoes.map(r => `${r.tipo_nome} nº ${r.numero}`).join(', ')}` : '',
     ].filter(Boolean)
   }).join('\n')

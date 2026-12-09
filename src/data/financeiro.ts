@@ -2,6 +2,19 @@ import { supabase } from '../lib/supabase'
 import type { ClienteFormaPagamento, Pagamento } from '../types/models'
 import { dbErrorMessage } from './errors'
 
+export type PagamentoHistorico = Pagamento & {
+  pedido: {
+    data_pedido: string
+    cliente: {
+      id: string
+      nome: string
+      condominio: string | null
+      bloco: string | null
+      apartamento: string | null
+    } | null
+  } | null
+}
+
 export async function fetchPagamentos(pedidoIds?: string[]): Promise<{ data: Pagamento[]; error: string | null }> {
   let query = supabase.from('pagamento').select('*').is('estornado_em', null).order('data', { ascending: false })
   if (pedidoIds) {
@@ -21,6 +34,16 @@ export async function fetchPagamentosPorPeriodo(inicio: string, fim: string): Pr
     .lte('data', fim)
     .order('data', { ascending: false })
   return { data: (data ?? []) as Pagamento[], error: error ? dbErrorMessage(error) : null }
+}
+
+export async function fetchHistoricoPagamentos(): Promise<{ data: PagamentoHistorico[]; error: string | null }> {
+  const { data, error } = await supabase
+    .from('pagamento')
+    .select('*,pedido:pedido_id(data_pedido,cliente:cliente_id(id,nome,condominio,bloco,apartamento))')
+    .is('estornado_em', null)
+    .order('criado_em', { ascending: false })
+    .limit(1000)
+  return { data: (data ?? []) as unknown as PagamentoHistorico[], error: error ? dbErrorMessage(error) : null }
 }
 
 export async function registrarPagamento(input: {
